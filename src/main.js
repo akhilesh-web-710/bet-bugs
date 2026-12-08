@@ -20,7 +20,7 @@ const demoMatches = [
 const $ = (s,root=document)=>root.querySelector(s);
 const app = $('#app');
 let currentUser = null, activePage='home', selectedLeague='all', matches=[...demoMatches], toastTimer;
-const logo = '/assets/bet-bugs-original-logo.jpg';
+const logo = import.meta.env.BASE_URL + 'assets/bet-bugs-original-logo.jpg';
 const safe = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(message,type='') { const el=$('#toast'); if(!el)return; el.textContent=message; el.className='toast show '+type; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.className='toast',3400); }
 function logoBlock(){return `<img class="brand-logo" src="${logo}" alt="Original Bet Bugs logo">`;}
