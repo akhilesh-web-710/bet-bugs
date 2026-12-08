@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function owns(uid) { return signedIn() && request.auth.uid == uid; }
+
+    match /users/{uid} {
+      allow read: if owns(uid);
+      allow create: if owns(uid)
+        && request.resource.data.keys().hasOnly(['name','email','username','createdAt','virtualPoints'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.username is string
+        && request.resource.data.virtualPoints == 1000;
+      allow update: if owns(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','avatarUrl']);
+      allow delete: if false;
+    }
+
+    // Username reservations are write-only. This prevents public scraping of email addresses.
+    // A duplicate username causes the create-only rule to reject the signup batch.
+    match /usernames/{username} {
+      allow read: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid','username','createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.username == username
+        && !exists(/databases/$(database)/documents/usernames/$(username));
+      allow update, delete: if false;
+    }
+
+    match /predictions/{predictionId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if signedIn()
+        && predictionId == request.auth.uid + '_' + request.resource.data.matchId
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid','matchId','league','selection','createdAt'])
+        && request.resource.data.selection in ['home','draw','away'];
+      allow update, delete: if false;
+    }
+  }
+}

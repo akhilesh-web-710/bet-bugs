@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.firebase/
+.firebaserc
+functions/node_modules/
+functions/.env*
+.env*
