@@ -198,6 +198,7 @@ function sortMatches(list) {
 }
 async function loadFixtures(force = false) {
   if (apiLoading) return;
+
   const cached = cacheRead();
   if (!force && cached) {
     matches = sortMatches(cached.matches);
@@ -208,21 +209,58 @@ async function loadFixtures(force = false) {
       return;
     }
   }
+
   apiLoading = true;
   apiError = '';
+
   try {
-    // One date-range request returns fixtures across all leagues; the browser filters to our nine competitions.
     const from = indiaDate(0);
     const to = indiaDate(6);
-    const url = `${API_BASE}/fixtures?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&timezone=Asia%2FKolkata`;
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Football API request failed (${response.status}).`);
-    const data = await response.json();
-    if (data.errors && Object.keys(data.errors).length) throw new Error('Football API returned an error.');
-    const normalized = (data.response || []).map(normalizeFixture).filter(Boolean);
-    matches = sortMatches(normalized);
+
+    const liveUrl = `${API_BASE}/fixtures?live=all`;
+    const scheduledUrl = `${API_BASE}/fixtures?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&timezone=Asia%2FKolkata`;
+
+    const fetchList = async url => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Request failed (${response.status}).`);
+      const data = await response.json();
+      if (data.errors && Object.keys(data.errors).length) throw new Error('Football API error.');
+      return Array.isArray(data.response) ? data.response : [];
+    };
+
+    const [liveResult, scheduledResult] = await Promise.allSettled([
+      fetchList(liveUrl),
+      fetchList(scheduledUrl)
+    ]);
+
+    if (liveResult.status === 'rejected' && scheduledResult.status === 'rejected') {
+      throw new Error('Both fixture requests failed.');
+    }
+
+    const fixtureMap = new Map();
+
+    if (scheduledResult.status === 'fulfilled') {
+      for (const item of scheduledResult.value) {
+        if (item.fixture?.id != null) fixtureMap.set(item.fixture.id, item);
+      }
+    }
+
+    if (liveResult.status === 'fulfilled') {
+      for (const item of liveResult.value) {
+        if (item.fixture?.id != null) fixtureMap.set(item.fixture.id, item);
+      }
+    }
+
+    matches = sortMatches(
+      [...fixtureMap.values()].map(normalizeFixture).filter(Boolean)
+    );
+
     lastUpdated = Date.now();
     cacheWrite({ savedAt: lastUpdated, matches });
+
+    if (liveResult.status === 'rejected') console.warn('Live request failed:', liveResult.reason);
+    if (scheduledResult.status === 'rejected') console.warn('Scheduled request failed:', scheduledResult.reason);
+
   } catch (error) {
     console.error('Bet Bugs fixture feed:', error);
     apiError = 'Could not load match data. Please try again later.';
